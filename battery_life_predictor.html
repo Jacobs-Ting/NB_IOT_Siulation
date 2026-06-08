@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NB-IoT Node Power Consumption & Battery Life Predictor</title>
+  <link rel="stylesheet" href="battery_life_predictor.css" />
+</head>
+<body>
+  <nav class="sidebar" aria-label="Main navigation">
+    <a href="index.html"><div class="icon">DL</div><div style="font-size:12px">Downlink</div></a>
+    <a href="ul_resource_hopping_simulator.html"><div class="icon">UL</div><div style="font-size:12px">Uplink</div></a>
+    <a href="ce_repetition_simulator.html"><div class="icon">CE</div><div style="font-size:12px">Coverage</div></a>
+    <a href="battery_life_predictor.html" class="active"><div class="icon">BAT</div><div style="font-size:12px">Battery</div></a>
+    <a href="edrx_power_profiler.html"><div class="icon">eDRX</div><div style="font-size:12px">Timing</div></a>
+  </nav>
+
+  <div class="module-container">
+    <header class="battery-header">
+      <div>
+        <h1>NB-IoT Node Power Consumption & Battery Life Predictor</h1>
+        <div class="battery-subtitle">Node Power Consumption & Battery Life Predictor · LPWAN Deployment Model</div>
+      </div>
+      <div id="batteryHealthBadge" class="battery-health-badge">Estimating</div>
+    </header>
+
+    <main class="battery-layout">
+      <section class="battery-panel battery-control-panel">
+        <h2 class="battery-panel-title">Control Panel</h2>
+
+        <div class="battery-field">
+          <label for="batteryCeLevel">Coverage Enhancement Level (CE Level)</label>
+          <select id="batteryCeLevel">
+            <option value="CE0">CE0 (Good coverage)</option>
+            <option value="CE1">CE1 (Moderate coverage)</option>
+            <option value="CE2">CE2 (Extreme coverage)</option>
+          </select>
+        </div>
+
+        <div class="battery-field">
+          <label for="batteryRepetitions">Repetitions (N)</label>
+          <input id="batteryRepetitions" type="range" min="1" max="8" value="4" />
+          <div class="battery-range-row">
+            <span id="batteryRepMin">1</span>
+            <strong><span id="batteryRepValue">4</span> reps</strong>
+            <span id="batteryRepMax">8</span>
+          </div>
+        </div>
+
+        <div class="battery-field">
+          <label for="reportInterval">Report Interval</label>
+          <input id="reportInterval" type="range" min="1" max="72" value="24" />
+          <div class="battery-range-row">
+            <span>1 h</span>
+            <strong><span id="intervalValue">24</span> hours</strong>
+            <span>72 h</span>
+          </div>
+        </div>
+
+        <div class="battery-field">
+          <label for="batteryCapacity">Battery Capacity</label>
+          <select id="batteryCapacity">
+            <option value="500">500 mAh</option>
+            <option value="1000" selected>1000 mAh</option>
+            <option value="2000">2000 mAh</option>
+            <option value="8500">8500 mAh (industrial Li-SOCl2 battery)</option>
+          </select>
+        </div>
+
+        <div class="battery-model-grid">
+          <div class="battery-small-card"><span>PSM</span><b>5 uA</b></div>
+          <div class="battery-small-card"><span>Tx</span><b>130 mA</b></div>
+          <div class="battery-small-card"><span>Rx</span><b>40 mA</b></div>
+          <div class="battery-small-card"><span>Base Tx</span><b>32 ms</b></div>
+        </div>
+      </section>
+
+      <section class="battery-main-stack">
+        <div class="battery-metrics-grid" aria-live="polite">
+          <div class="battery-metric-card">
+            <span>Single Transmission Time on Air</span>
+            <strong id="timeOnAirMetric">0.128 s</strong>
+            <small>Time on Air</small>
+          </div>
+          <div class="battery-metric-card">
+            <span>System Average Current</span>
+            <strong id="avgCurrentMetric">0.000 mA</strong>
+            <small>Average Current</small>
+          </div>
+          <div id="lifeMetricCard" class="battery-metric-card battery-life-card">
+            <span>Estimated Battery Life</span>
+            <strong id="lifeYearsMetric">0.00 years</strong>
+            <small>Estimated Battery Life</small>
+          </div>
+        </div>
+
+        <section class="battery-panel battery-canvas-panel">
+          <canvas id="batteryCanvas" width="1040" height="520"></canvas>
+          <div id="depletionMarker" class="depletion-marker" hidden>Depleted</div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="battery-footer">Model includes Tx, 1 s Rx window, PSM sleep current, and 90% battery derating.</footer>
+  </div>
+
+  <script src="battery_life_predictor.js"></script>
+</body>
+</html>

@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NB-IoT Uplink Resource Allocation & Hopping Simulator</title>
+  <style>
+    :root{
+      --bg:#041017;
+      --panel:#0b1720;
+      --muted:#9fb3c6;
+      --accent:#00e0ff;
+      --glass:rgba(255,255,255,0.03);
+      --glass-border:rgba(255,255,255,0.04);
+      --highlight:#ff9500; /* RU color */
+      --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      --radius:12px;
+      --sidebar-w:88px;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#041017 0%, #071018 70%);font-family:var(--font-sans);color:#dbeff6}
+    .sidebar{position:fixed;left:12px;top:24px;width:var(--sidebar-w);bottom:24px;background:rgba(255,255,255,0.02);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:10px;align-items:center;border:1px solid var(--glass-border)}
+    .sidebar a{display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:var(--muted);padding:8px;border-radius:8px;width:100%;justify-content:center}
+    .sidebar a.active{background:linear-gradient(180deg, rgba(0,212,255,0.06), transparent);color:#eafcff;border:1px solid rgba(0,212,255,0.08)}
+    .sidebar .icon{width:28px;height:28px;border-radius:6px;background:rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:center;font-weight:700}
+    .app{max-width:1100px;margin:28px auto;padding:18px; margin-left: calc(var(--sidebar-w) + 24px);}/* leave room for sidebar */
+
+    header{display:flex;flex-direction:column;gap:10px}
+    h1{margin:0;font-size:20px}
+    .sub{color:var(--muted);font-size:13px}
+
+    .controls{display:flex;gap:12px;align-items:center;margin-top:10px}
+    .control{background:var(--panel);padding:10px;border-radius:10px;border:1px solid var(--glass-border);display:flex;flex-direction:column;min-width:160px}
+    label{font-size:12px;color:var(--muted);margin-bottom:6px}
+    select, input[type=checkbox]{padding:6px;border-radius:8px;background:transparent;border:1px solid var(--glass-border);color:#eaf7ff}
+    .row{display:flex;gap:10px;align-items:center}
+    .switch{display:flex;align-items:center;gap:8px}
+
+    main{display:flex;gap:16px;margin-top:18px}
+    .canvas-panel{flex:1;padding:12px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border-radius:12px;border:1px solid var(--glass-border)}
+    .side{width:320px;padding:12px;background:linear-gradient(180deg,rgba(255,255,255,0.015),transparent);border-radius:12px;border:1px solid var(--glass-border)}
+
+    canvas{width:100%;height:520px;border-radius:8px;background:linear-gradient(180deg,#05131a 0%, #04131a 100%)}
+    .info{color:#cfeaf6;font-size:13px}
+    .muted{color:var(--muted);font-size:12px}
+
+    .legend{display:flex;gap:8px;align-items:center;margin-top:8px}
+    .sw{width:18px;height:12px;background:var(--highlight);border-radius:4px}
+
+    footer{margin-top:14px;color:var(--muted);font-size:12px;text-align:right}
+
+    @media(max-width:980px){main{flex-direction:column}.side{width:100%}.app{margin-left:16px}}
+  </style>
+</head>
+<body>
+  <nav class="sidebar" aria-label="Main navigation">
+    <a href="index.html" id="navDl"><div class="icon">DL</div><div style="font-size:12px">Downlink</div></a>
+    <a href="ul_resource_hopping_simulator.html" class="active" id="navUl"><div class="icon">UL</div><div style="font-size:12px">Uplink</div></a>
+    <a href="ce_repetition_simulator.html" id="navCe"><div class="icon">CE</div><div style="font-size:12px">Coverage</div></a>
+    <a href="battery_life_predictor.html" id="navBattery"><div class="icon">BAT</div><div style="font-size:12px">Battery</div></a>
+    <a href="edrx_power_profiler.html" id="navEdrx"><div class="icon">eDRX</div><div style="font-size:12px">Timing</div></a>
+  </nav>
+
+  <div class="app">
+    <header>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <h1>NB-IoT Uplink Resource Allocation & Hopping Simulator</h1>
+          <div class="sub">Visualize SC-FDMA resource units and single-tone hopping trajectories in a 32 ms window</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="control">
+          <label>Subcarrier Spacing (SCS)</label>
+          <select id="scsSelect">
+            <option value="15">15 kHz</option>
+            <option value="3.75">3.75 kHz</option>
+          </select>
+        </div>
+
+        <div class="control">
+          <label>RU Allocation</label>
+          <select id="ruSelect"></select>
+        </div>
+
+        <div class="control">
+          <label>Frequency Hopping</label>
+          <div class="row">
+            <div class="switch">
+              <input id="hoppingToggle" type="checkbox" />
+              <div class="muted">(valid only for 1 tone)</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div class="control" style="min-width:220px">
+            <label>Hop Interval (ms)</label>
+            <select id="hopInterval">
+              <option value="2">2 ms</option>
+              <option value="4">4 ms</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="canvas-panel">
+        <canvas id="ulCanvas" width="1000" height="520"></canvas>
+      </div>
+
+      <aside class="side">
+        <div class="info" id="infoPanel">Choose a configuration to inspect the RU physical meaning.</div>
+        <div class="legend"><div class="sw"></div><div class="muted">RU block preview (uplink data occupancy)</div></div>
+        <div style="height:18px"></div>
+        <div class="muted">Notes:</div>
+        <div class="muted" style="margin-top:6px">- X axis shows a 32 ms time window with 1 ms grid lines.<br>- Y axis shows subcarrier index (0 is the lowest frequency).</div>
+      </aside>
+    </main>
+
+    <footer>Dark engineering dashboard · NB-IoT SC-FDMA simulation</footer>
+  </div>
+
+  <script>
+    // Parameters
+    const canvas = document.getElementById('ulCanvas');
+    const ctx = canvas.getContext('2d');
+    const scsSelect = document.getElementById('scsSelect');
+    const ruSelect = document.getElementById('ruSelect');
+    const hoppingToggle = document.getElementById('hoppingToggle');
+    const hopInterval = document.getElementById('hopInterval');
+    const infoPanel = document.getElementById('infoPanel');
+
+    // layout constants
+    const TOTAL_MS = 32;
+
+    // initial state
+    let scs = 15; // kHz
+    let subcarriers = 12; // 15kHz -> 12; 3.75 -> 48
+    let ruConfig = '1x8';
+    let hopping = false;
+    let hopIntMs = 2;
+
+    // RU options mapping
+    const RU_OPTIONS = {
+      '15': [
+        {val:'1x8', label:'1 Tone x 8ms'},
+        {val:'3x4', label:'3 Tones x 4ms'},
+        {val:'6x2', label:'6 Tones x 2ms'},
+        {val:'12x1', label:'12 Tones x 1ms'}
+      ],
+      '3.75': [
+        {val:'1x32', label:'1 Tone x 32ms'}
+      ]
+    };
+
+    // RU geometry mapping helper
+    function parseRU(val){
+      if(val==='1x8') return {tones:1, duration:8};
+      if(val==='3x4') return {tones:3, duration:4};
+      if(val==='6x2') return {tones:6, duration:2};
+      if(val==='12x1') return {tones:12, duration:1};
+      if(val==='1x32') return {tones:1, duration:32};
+      return {tones:1,duration:8};
+    }
+
+    // populate RU select based on scs
+    function populateRuOptions(){
+      ruSelect.innerHTML='';
+      const opts = RU_OPTIONS[String(scs)];
+      opts.forEach(o=>{
+        const el = document.createElement('option'); el.value=o.val; el.textContent=o.label; ruSelect.appendChild(el);
+      });
+      ruSelect.value = opts[0].val;
+      ruConfig = ruSelect.value;
+      updateHoppingAvailability();
+    }
+
+    function updateHoppingAvailability(){
+      const p = parseRU(ruConfig);
+      if(p.tones === 1){ hoppingToggle.disabled = false; }
+      else { hoppingToggle.checked = false; hoppingToggle.disabled = true; hopping=false; }
+    }
+
+    // resizing for hi-dpi
+    function resizeCanvas(){
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      draw();
+    }
+
+    // draw grid and RU
+    function draw(){
+      const w = canvas.clientWidth; const h = canvas.clientHeight;
+      ctx.clearRect(0,0,w,h);
+
+      // margins
+      const marginLeft = 60; const marginRight = 20; const marginTop = 20; const marginBottom = 40;
+      const gridX = marginLeft; const gridY = marginTop;
+      const gridW = w - marginLeft - marginRight; const gridH = h - marginTop - marginBottom;
+
+      // compute cell sizes
+      const cellH = gridH / subcarriers;
+      const pxPerMs = gridW / TOTAL_MS;
+
+      // background grid
+      ctx.fillStyle = 'rgba(255,255,255,0.01)';
+      ctx.fillRect(gridX-6, gridY-6, gridW+12, gridH+12);
+
+      // horizontal lines (subcarriers)
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 1;
+      for(let i=0;i<=subcarriers;i++){
+        const y = gridY + i*cellH;
+        ctx.beginPath(); ctx.moveTo(gridX, y); ctx.lineTo(gridX+gridW, y); ctx.stroke();
+      }
+
+      // vertical ms lines every 1 ms
+      ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+      for(let ms=0; ms<=TOTAL_MS; ms++){
+        const x = gridX + ms * pxPerMs;
+        ctx.beginPath(); ctx.moveTo(x, gridY); ctx.lineTo(x, gridY+gridH); ctx.stroke();
+      }
+
+      // axis labels
+      ctx.fillStyle = '#cfeaf6'; ctx.font = '12px sans-serif'; ctx.textAlign='center';
+      for(let ms=0; ms<=TOTAL_MS; ms+=4){
+        const x = gridX + ms * pxPerMs;
+        ctx.fillText(ms + ' ms', x, gridY + gridH + 18);
+      }
+      ctx.textAlign='right'; ctx.textBaseline='middle';
+      for(let sc=0; sc<subcarriers; sc+=Math.max(1, Math.floor(subcarriers/12))){
+        const y = gridY + (subcarriers - 1 - sc + 0.5)*cellH;
+        ctx.fillText('SC ' + sc, gridX - 10, y);
+      }
+
+      // draw RU
+      const ru = parseRU(ruConfig);
+      const ruHeightPx = cellH * ru.tones;
+      const ruWidthPx = pxPerMs * ru.duration;
+
+      ctx.lineWidth = 1.5;
+
+      if(hopping && ru.tones === 1){
+        const interval = hopIntMs;
+        const segments = Math.ceil(ru.duration / interval);
+        if(scs === 15 && ru.duration === 8){
+          const pattern = [0,5,2,8];
+          for(let i=0;i<segments;i++){
+            const segX = gridX + i*interval*pxPerMs;
+            const segW = Math.min(interval*pxPerMs, gridX + ruWidthPx - segX);
+            const scIndex = pattern[i % pattern.length];
+            const y = gridY + (subcarriers - 1 - scIndex) * cellH;
+            ctx.fillStyle = 'rgba(255,149,0,0.95)';
+            ctx.fillRect(segX+1, y+1, segW-2, cellH-2);
+            ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.strokeRect(segX+1, y+1, segW-2, cellH-2);
+          }
+        } else if(scs === 3.75 && ru.duration === 32){
+          const segCount = Math.ceil(ru.duration / interval);
+          for(let i=0;i<segCount;i++){
+            const segX = gridX + i*interval*pxPerMs;
+            const segW = Math.min(interval*pxPerMs, gridX + ruWidthPx - segX);
+            const scIndex = (i * 7) % subcarriers;
+            const y = gridY + (subcarriers - 1 - scIndex) * cellH;
+            ctx.fillStyle = 'rgba(98,240,168,0.98)';
+            ctx.fillRect(segX+1, y+1, segW-2, cellH-2);
+            ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.strokeRect(segX+1, y+1, segW-2, cellH-2);
+          }
+        } else {
+          const segCount = Math.ceil(ru.duration / interval);
+          for(let i=0;i<segCount;i++){
+            const segX = gridX + i*interval*pxPerMs;
+            const segW = Math.min(interval*pxPerMs, gridX + ruWidthPx - segX);
+            const scIndex = (i) % subcarriers;
+            const y = gridY + (subcarriers - 1 - scIndex) * cellH;
+            ctx.fillStyle = 'rgba(255,149,0,0.95)';
+            ctx.fillRect(segX+1, y+1, segW-2, cellH-2);
+            ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.strokeRect(segX+1, y+1, segW-2, cellH-2);
+          }
+        }
+
+      } else {
+        const baseSc = 0;
+        const y = gridY + (subcarriers - 1 - baseSc - (ru.tones - 1)) * cellH;
+        ctx.fillStyle = 'rgba(255,149,0,0.95)';
+        ctx.fillRect(gridX+1, y+1, ruWidthPx-2, ruHeightPx-2);
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.strokeRect(gridX+1, y+1, ruWidthPx-2, ruHeightPx-2);
+      }
+
+      ctx.fillStyle = '#cfeaf6'; ctx.font = '13px sans-serif'; ctx.textAlign='left';
+      ctx.fillText('SCS: ' + scs + ' kHz · RU: ' + ruSelect.options[ruSelect.selectedIndex].text + (hopping? ' · Hopping ON':' · Hopping OFF'), gridX, 12);
+    }
+
+    // info panel update
+    function updateInfo(){
+      const ru = parseRU(ruConfig);
+      let text = '';
+      if(scs === 15){
+        if(ru.tones ===1 && ru.duration===8) text = '<strong>15 kHz · 1 Tone x 8 ms</strong>: one subcarrier for 8 ms, suitable for low-rate uplink; when hopping is enabled, each hop changes the subcarrier for interference diversity.';
+        if(ru.tones ===3) text = '<strong>15 kHz · 3 Tones x 4 ms</strong>: occupies 3 adjacent subcarriers for 4 ms, suitable for medium-rate uplink.';
+        if(ru.tones ===6) text = '<strong>15 kHz · 6 Tones x 2 ms</strong>: occupies 6 subcarriers for 2 ms, suitable for higher-rate uplink.';
+        if(ru.tones ===12) text = '<strong>15 kHz · 12 Tones x 1 ms</strong>: occupies all 12 subcarriers for 1 ms, the highest-rate uplink allocation.';
+      } else {
+        text = '<strong>3.75 kHz · 1 Tone x 32 ms</strong>: narrower subcarrier spacing with 48 subcarriers, lasting 32 ms. This suits low-end slow data and narrowband applications; hopping can operate across all 48 subcarriers.';
+      }
+      if(hopping && parseRU(ruConfig).tones===1){
+        text += '<p style="margin-top:8px;color:var(--muted)">Frequency hopping is enabled with a ' + hopIntMs + ' ms interval. Each segment is shown as an independent subcarrier block.</p>';
+      }
+      infoPanel.innerHTML = text;
+    }
+
+    // event handlers
+    scsSelect.addEventListener('change', (e)=>{
+      scs = Number(e.target.value);
+      subcarriers = scs === 15 ? 12 : 48;
+      populateRuOptions();
+      draw(); updateInfo();
+    });
+
+    ruSelect.addEventListener('change', (e)=>{
+      ruConfig = e.target.value;
+      updateHoppingAvailability();
+      draw(); updateInfo();
+    });
+
+    hoppingToggle.addEventListener('change', (e)=>{
+      hopping = e.target.checked;
+      draw(); updateInfo();
+    });
+
+    hopInterval.addEventListener('change', (e)=>{
+      hopIntMs = Number(e.target.value);
+      draw();
+    });
+
+    // init
+    populateRuOptions();
+    ruConfig = ruSelect.value;
+    updateInfo();
+    window.addEventListener('resize', resizeCanvas);
+    setTimeout(resizeCanvas, 50);
+  </script>
+</body>
+</html>

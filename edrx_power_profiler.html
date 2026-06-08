@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NB-IoT eDRX Timing & Power Profiler</title>
+  <style>
+    :root{
+      --bg-start:#07111f;
+      --bg-end:#101827;
+      --panel:rgba(255,255,255,0.055);
+      --panel-strong:rgba(255,255,255,0.085);
+      --border:rgba(225,244,255,0.14);
+      --text:#edf7ff;
+      --muted:#aebfce;
+      --cyan:#38d8ff;
+      --green:#37f29a;
+      --yellow:#ffd166;
+      --orange:#ff8b4a;
+      --red:#ff4d5e;
+      --shadow:rgba(0,0,0,0.42);
+      --sidebar-w:88px;
+      --font:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{min-height:100%;margin:0;color:var(--text);font-family:var(--font);background:radial-gradient(circle at 18% 10%,rgba(56,216,255,0.12),transparent 30%),radial-gradient(circle at 86% 14%,rgba(55,242,154,0.10),transparent 28%),linear-gradient(180deg,var(--bg-start),var(--bg-end) 72%)}
+    body{min-width:1120px}
+    .sidebar{position:fixed;left:12px;top:24px;width:var(--sidebar-w);bottom:24px;background:rgba(255,255,255,0.035);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:10px;align-items:center;border:1px solid var(--border);box-shadow:0 18px 42px var(--shadow)}
+    .sidebar a{display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:var(--muted);padding:8px;border-radius:8px;width:100%;justify-content:center;border:1px solid transparent}
+    .sidebar a.active{background:linear-gradient(180deg,rgba(0,212,255,0.14),transparent);color:#eafcff;border-color:rgba(0,212,255,0.24)}
+    .sidebar .icon{width:28px;height:28px;border-radius:6px;background:rgba(255,255,255,0.07);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:10px}
+    .app{max-width:1360px;margin:0 auto;padding:28px;margin-left:calc(var(--sidebar-w) + 24px)}
+    header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:18px}
+    h1{margin:0;font-size:24px;line-height:1.15;letter-spacing:0;font-weight:780}
+    .subtitle{margin-top:8px;color:var(--muted);font-size:14px}
+    .mode-badge{min-width:160px;padding:10px 14px;border:1px solid rgba(56,216,255,0.24);border-radius:999px;background:rgba(56,216,255,0.08);color:#dff8ff;text-align:center;font-size:13px;font-weight:780}
+    .layout{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;align-items:stretch}
+    .panel{border:1px solid var(--border);border-radius:10px;background:linear-gradient(180deg,var(--panel-strong),var(--panel));box-shadow:0 18px 42px var(--shadow)}
+    .control-panel{padding:18px}
+    .panel-title{margin:0 0 16px;color:#dff7ff;font-size:15px;font-weight:780}
+    .field{display:grid;gap:8px;margin-bottom:18px}
+    label{color:var(--muted);font-size:13px;font-weight:700}
+    select{width:100%;height:40px;padding:0 12px;color:var(--text);background:#0d1a2b;border:1px solid rgba(225,244,255,0.18);border-radius:8px;outline:none;font:inherit}
+    select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(56,216,255,0.14)}
+    .hint-card{padding:13px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,0.035);color:var(--muted);font-size:12px;line-height:1.55}
+    .main-stack{display:grid;grid-template-rows:auto 1fr;gap:18px;min-width:0}
+    .metrics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+    .metric-card{min-height:128px;padding:18px;border:1px solid var(--border);border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,0.085),rgba(255,255,255,0.045));box-shadow:0 18px 42px rgba(0,0,0,0.25)}
+    .metric-card span{display:block;color:var(--muted);font-size:13px;font-weight:760}
+    .metric-card strong{display:block;margin-top:12px;color:#f3fbff;font-size:31px;line-height:1;font-weight:880}
+    .metric-card small{display:block;margin-top:12px;color:rgba(185,201,216,0.76);font-size:12px;font-weight:700}
+    .metric-card.safe strong{color:var(--green)}
+    .metric-card.warn strong{color:var(--yellow)}
+    .canvas-panel{position:relative;min-height:570px;padding:14px;overflow:hidden}
+    canvas{width:100%;height:542px;display:block;border-radius:8px;background:linear-gradient(180deg,#081321,#101b2c)}
+    .legend{position:absolute;right:28px;top:28px;display:flex;gap:12px;align-items:center;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:rgba(5,12,22,0.68);color:var(--muted);font-size:12px;font-weight:700}
+    .legend i{display:inline-block;width:18px;height:10px;border-radius:999px;margin-right:5px}
+    .rx-dot{background:var(--cyan);box-shadow:0 0 14px rgba(56,216,255,0.72)}
+    .sleep-dot{background:var(--green);box-shadow:0 0 14px rgba(55,242,154,0.38)}
+    footer{margin-top:14px;color:rgba(185,201,216,0.72);font-size:12px;text-align:right}
+    @media(max-width:1180px){
+      body{min-width:0}.sidebar{display:none}.app{margin-left:0}.layout{grid-template-columns:1fr}.metrics-grid{grid-template-columns:1fr}.canvas-panel{min-height:460px}canvas{height:432px}
+    }
+  </style>
+</head>
+<body>
+  <nav class="sidebar" aria-label="Main navigation">
+    <a href="index.html"><div class="icon">DL</div><div style="font-size:12px">Downlink</div></a>
+    <a href="ul_resource_hopping_simulator.html"><div class="icon">UL</div><div style="font-size:12px">Uplink</div></a>
+    <a href="ce_repetition_simulator.html"><div class="icon">CE</div><div style="font-size:12px">Coverage</div></a>
+    <a href="battery_life_predictor.html"><div class="icon">BAT</div><div style="font-size:12px">Battery</div></a>
+    <a href="edrx_power_profiler.html" class="active"><div class="icon">eDRX</div><div style="font-size:12px">Timing</div></a>
+  </nav>
+
+  <div class="app">
+    <header>
+      <div>
+        <h1>NB-IoT eDRX Timing & Power Profiler</h1>
+        <div class="subtitle">eDRX Timing & Power Profiler · Current vs Time Waveform</div>
+      </div>
+      <div class="mode-badge">Standby Profiler</div>
+    </header>
+
+    <main class="layout">
+      <section class="panel control-panel">
+        <h2 class="panel-title">Control Panel</h2>
+        <div class="field">
+          <label for="edrxCycle">eDRX Cycle (T_eDRX)</label>
+          <select id="edrxCycle">
+            <option value="20.48">20.48s</option>
+            <option value="81.92">81.92s</option>
+            <option value="327.68">327.68s (about 5.5 minutes)</option>
+            <option value="10485.76" selected>10485.76s (about 3 hours)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ptwLength">PTW Length (Paging Time Window)</label>
+          <select id="ptwLength">
+            <option value="2.56">2.56s</option>
+            <option value="5.12" selected>5.12s</option>
+            <option value="10.24">10.24s</option>
+            <option value="20.48">20.48s</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pagingCycle">Short DRX Cycle inside PTW (Paging Cycle)</label>
+          <select id="pagingCycle">
+            <option value="1.28" selected>1.28s</option>
+            <option value="2.56">2.56s</option>
+          </select>
+        </div>
+        <div class="hint-card">
+          The waveform uses a compressed Y axis: the baseline shows PSM sleep current, while Rx paging spikes are fixed at 40 mA. Long eDRX settings show one full cycle; shorter settings show two cycles.
+        </div>
+      </section>
+
+      <section class="main-stack">
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span>Paging Occasions inside PTW</span>
+            <strong id="pagingOccasions">4</strong>
+            <small>Paging Occasions</small>
+          </div>
+          <div id="avgCurrentCard" class="metric-card safe">
+            <span>Average Standby Current</span>
+            <strong id="avgCurrent">0.00 uA</strong>
+            <small>Average Standby Current</small>
+          </div>
+          <div id="lifeCard" class="metric-card safe">
+            <span>Theoretical Battery Life</span>
+            <strong id="batteryLife">0.00 years</strong>
+            <small>1000 mAh Battery</small>
+          </div>
+        </div>
+
+        <section class="panel canvas-panel">
+          <canvas id="currentCanvas" width="1040" height="542"></canvas>
+          <div class="legend">
+            <span><i class="sleep-dot"></i>Sleep 0.005 mA</span>
+            <span><i class="rx-dot"></i>Rx 40 mA</span>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer>Model: Q_total = N_paging * I_rx * T_listen / 3600 + I_sleep * T_sleep_total / 3600</footer>
+  </div>
+
+  <script>
+    const MODEL={
+      I_sleep:0.005,
+      I_rx:40,
+      T_listen:0.05,
+      batteryMah:1000,
+      hoursPerYear:8760
+    };
+    const edrxCycle=document.getElementById('edrxCycle');
+    const ptwLength=document.getElementById('ptwLength');
+    const pagingCycle=document.getElementById('pagingCycle');
+    const pagingOccasions=document.getElementById('pagingOccasions');
+    const avgCurrent=document.getElementById('avgCurrent');
+    const batteryLife=document.getElementById('batteryLife');
+    const avgCurrentCard=document.getElementById('avgCurrentCard');
+    const lifeCard=document.getElementById('lifeCard');
+    const canvas=document.getElementById('currentCanvas');
+    const ctx=canvas.getContext('2d');
+    let dpr=window.devicePixelRatio||1;
+    let latest=null;
+
+    function calculate(){
+      const T_edrx=Number(edrxCycle.value);
+      const PTW=Number(ptwLength.value);
+      const DRX=Number(pagingCycle.value);
+      const N_paging=Math.floor(PTW/DRX);
+      const Q_listen=MODEL.I_rx*(MODEL.T_listen/3600);
+      const T_sleep_total=Math.max(0,T_edrx-(N_paging*MODEL.T_listen));
+      const Q_total=(N_paging*Q_listen)+(MODEL.I_sleep*T_sleep_total/3600);
+      const I_avg=Q_total/(T_edrx/3600);
+      const lifeYears=(MODEL.batteryMah/I_avg)/MODEL.hoursPerYear;
+      return {T_edrx,PTW,DRX,N_paging,Q_listen,T_sleep_total,Q_total,I_avg,lifeYears};
+    }
+
+    function formatCurrent(mA){
+      const uA=mA*1000;
+      if(uA<1000)return `${uA.toFixed(2)} uA`;
+      return `${mA.toFixed(3)} mA`;
+    }
+
+    function classify(result){
+      return result.I_avg*1000<=15?'safe':'warn';
+    }
+
+    function updateMetrics(result){
+      pagingOccasions.textContent=result.N_paging;
+      avgCurrent.textContent=formatCurrent(result.I_avg);
+      batteryLife.textContent=`${result.lifeYears.toFixed(2)} years`;
+      const state=classify(result);
+      avgCurrentCard.classList.toggle('safe',state==='safe');
+      avgCurrentCard.classList.toggle('warn',state==='warn');
+      lifeCard.classList.toggle('safe',result.lifeYears>=5);
+      lifeCard.classList.toggle('warn',result.lifeYears<5);
+    }
+
+    function resizeCanvas(){
+      const rect=canvas.getBoundingClientRect();
+      dpr=window.devicePixelRatio||1;
+      canvas.width=Math.max(640,Math.floor(rect.width*dpr));
+      canvas.height=Math.max(360,Math.floor(rect.height*dpr));
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      draw(latest);
+    }
+
+    function plotArea(){
+      const rect=canvas.getBoundingClientRect();
+      return {x:66,y:34,w:rect.width-96,h:rect.height-94};
+    }
+
+    function displayedCycles(result){
+      return result.T_edrx<=327.68?2:1;
+    }
+
+    function xScale(t,total,plot){
+      return plot.x+(t/total)*plot.w;
+    }
+
+    function yScaleCurrent(mA,plot){
+      const normalized=Math.log10(mA+0.005)-Math.log10(0.005);
+      const maxNorm=Math.log10(40+0.005)-Math.log10(0.005);
+      return plot.y+plot.h-(normalized/maxNorm)*plot.h;
+    }
+
+    function drawGrid(plot,result,totalTime){
+      ctx.save();
+      ctx.strokeStyle='rgba(225,244,255,0.105)';
+      ctx.lineWidth=1;
+      ctx.fillStyle='rgba(185,201,216,0.92)';
+      ctx.font='12px Inter, system-ui, sans-serif';
+      const yTicks=[0.005,0.05,0.5,5,40];
+      yTicks.forEach(v=>{
+        const y=yScaleCurrent(v,plot);
+        ctx.beginPath();ctx.moveTo(plot.x,y);ctx.lineTo(plot.x+plot.w,y);ctx.stroke();
+        ctx.fillText(v<1?`${v} mA`:`${v.toFixed(0)} mA`,12,y+4);
+      });
+      for(let i=0;i<=5;i++){
+        const t=totalTime*i/5;
+        const x=xScale(t,totalTime,plot);
+        ctx.beginPath();ctx.moveTo(x,plot.y);ctx.lineTo(x,plot.y+plot.h);ctx.stroke();
+        ctx.fillText(formatTimeTick(t),x-16,plot.y+plot.h+24);
+      }
+      ctx.strokeStyle='rgba(225,244,255,0.56)';
+      ctx.lineWidth=1.25;
+      ctx.strokeRect(plot.x,plot.y,plot.w,plot.h);
+      ctx.fillStyle='#dff7ff';
+      ctx.font='800 13px Inter, system-ui, sans-serif';
+      ctx.fillText('Current (mA, log scale)',14,24);
+      ctx.fillText(`${displayedCycles(result)} eDRX cycle(s)`,plot.x+plot.w-124,plot.y+plot.h+48);
+      ctx.restore();
+    }
+
+    function formatTimeTick(seconds){
+      if(seconds<120)return `${seconds.toFixed(seconds<10?1:0)}s`;
+      if(seconds<7200)return `${(seconds/60).toFixed(1)}m`;
+      return `${(seconds/3600).toFixed(1)}h`;
+    }
+
+    function drawWaveform(plot,result,totalTime){
+      const sleepY=yScaleCurrent(MODEL.I_sleep,plot);
+      const rxY=yScaleCurrent(MODEL.I_rx,plot);
+      ctx.save();
+      ctx.strokeStyle='rgba(55,242,154,0.9)';
+      ctx.lineWidth=2;
+      ctx.shadowColor='rgba(55,242,154,0.35)';
+      ctx.shadowBlur=8;
+      ctx.beginPath();
+      ctx.moveTo(plot.x,sleepY);
+      ctx.lineTo(plot.x+plot.w,sleepY);
+      ctx.stroke();
+
+      const cycles=displayedCycles(result);
+      for(let c=0;c<cycles;c++){
+        const cycleStart=c*result.T_edrx;
+        const ptwStart=cycleStart;
+        const ptwEnd=cycleStart+result.PTW;
+        ctx.fillStyle='rgba(56,216,255,0.055)';
+        ctx.fillRect(xScale(ptwStart,totalTime,plot),plot.y,xScale(ptwEnd,totalTime,plot)-xScale(ptwStart,totalTime,plot),plot.h);
+        for(let i=0;i<result.N_paging;i++){
+          const t0=cycleStart+i*result.DRX;
+          const t1=t0+MODEL.T_listen;
+          const x0=xScale(t0,totalTime,plot);
+          const x1=Math.max(x0+2,xScale(t1,totalTime,plot));
+          ctx.fillStyle='#38d8ff';
+          ctx.shadowColor='rgba(56,216,255,0.72)';
+          ctx.shadowBlur=16;
+          ctx.fillRect(x0,rxY,x1-x0,sleepY-rxY);
+          ctx.fillStyle='rgba(56,216,255,0.92)';
+          ctx.beginPath();
+          ctx.arc(x0+(x1-x0)/2,rxY,3.8,0,Math.PI*2);
+          ctx.fill();
+        }
+      }
+
+      ctx.shadowBlur=0;
+      ctx.fillStyle='rgba(56,216,255,0.86)';
+      ctx.font='800 12px Inter, system-ui, sans-serif';
+      ctx.fillText('PTW',plot.x+12,plot.y+20);
+      ctx.restore();
+    }
+
+    function draw(result){
+      const rect=canvas.getBoundingClientRect();
+      const plot=plotArea();
+      ctx.clearRect(0,0,rect.width,rect.height);
+      const bg=ctx.createLinearGradient(0,0,0,rect.height);
+      bg.addColorStop(0,'#081321');
+      bg.addColorStop(1,'#101b2c');
+      ctx.fillStyle=bg;
+      ctx.fillRect(0,0,rect.width,rect.height);
+      if(!result)return;
+      const totalTime=result.T_edrx*displayedCycles(result);
+      drawGrid(plot,result,totalTime);
+      drawWaveform(plot,result,totalTime);
+    }
+
+    function refresh(){
+      latest=calculate();
+      updateMetrics(latest);
+      draw(latest);
+    }
+
+    edrxCycle.addEventListener('change',refresh);
+    ptwLength.addEventListener('change',refresh);
+    pagingCycle.addEventListener('change',refresh);
+    window.addEventListener('resize',resizeCanvas);
+    resizeCanvas();
+    refresh();
+  </script>
+</body>
+</html>

@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NB-IoT Coverage Enhancement & Repetition Simulator</title>
+  <style>
+    :root{
+      --bg-start:#07111f;
+      --bg-end:#101827;
+      --panel:rgba(255,255,255,0.055);
+      --panel-strong:rgba(255,255,255,0.085);
+      --border:rgba(225,244,255,0.14);
+      --text:#edf7ff;
+      --muted:#aebfce;
+      --cyan:#38d8ff;
+      --green:#37f29a;
+      --orange:#ff7849;
+      --red:#ff4d5e;
+      --yellow:#ffd166;
+      --shadow:rgba(0,0,0,0.42);
+      --sidebar-w:88px;
+      --font-sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{min-height:100%;margin:0;color:var(--text);font-family:var(--font-sans);background:radial-gradient(circle at 18% 10%,rgba(56,216,255,0.12),transparent 30%),radial-gradient(circle at 86% 14%,rgba(55,242,154,0.10),transparent 28%),linear-gradient(180deg,var(--bg-start),var(--bg-end) 72%)}
+    body{min-width:1120px}
+    .sidebar{position:fixed;left:12px;top:24px;width:var(--sidebar-w);bottom:24px;background:rgba(255,255,255,0.035);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:10px;align-items:center;border:1px solid var(--border);box-shadow:0 18px 42px var(--shadow)}
+    .sidebar a{display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:var(--muted);padding:8px;border-radius:8px;width:100%;justify-content:center;border:1px solid transparent}
+    .sidebar a.active{background:linear-gradient(180deg,rgba(0,212,255,0.14),transparent);color:#eafcff;border-color:rgba(0,212,255,0.24)}
+    .sidebar .icon{width:28px;height:28px;border-radius:6px;background:rgba(255,255,255,0.07);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px}
+    .app{max-width:1320px;margin:0 auto;padding:28px;margin-left:calc(var(--sidebar-w) + 24px)}
+    header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:18px}
+    h1{margin:0;font-size:24px;line-height:1.15;letter-spacing:0;font-weight:780}
+    .subtitle{margin-top:8px;color:var(--muted);font-size:14px}
+    .status-pill{min-width:148px;padding:10px 14px;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,0.05);color:var(--muted);text-align:center;font-size:13px;font-weight:760}
+    .status-pill.success{color:#06120c;background:var(--green);border-color:rgba(55,242,154,0.92);box-shadow:0 0 28px rgba(55,242,154,0.55);animation:successPulse .68s ease-in-out infinite alternate}
+    @keyframes successPulse{from{transform:scale(1);filter:brightness(1)}to{transform:scale(1.035);filter:brightness(1.22)}}
+    .layout{display:grid;grid-template-columns:320px minmax(0,1fr) 286px;gap:18px;align-items:stretch}
+    .panel{border:1px solid var(--border);border-radius:10px;background:linear-gradient(180deg,var(--panel-strong),var(--panel));box-shadow:0 18px 42px var(--shadow)}
+    .control-panel,.metrics-panel{padding:18px}
+    .panel-title{margin:0 0 16px;color:#dff7ff;font-size:15px;font-weight:780}
+    .field{display:grid;gap:8px;margin-bottom:18px}
+    label{color:var(--muted);font-size:13px;font-weight:680}
+    select,input[type=range]{width:100%}
+    select{height:40px;padding:0 12px;color:var(--text);background:#0d1a2b;border:1px solid rgba(225,244,255,0.18);border-radius:8px;outline:none;font:inherit}
+    select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(56,216,255,0.14)}
+    input[type=range]{accent-color:var(--cyan)}
+    .range-row{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px}
+    .value{color:var(--text);font-size:20px;font-weight:820}
+    .start-btn{width:100%;height:54px;margin-top:8px;border:0;border-radius:8px;color:#06111c;background:linear-gradient(180deg,#55e4ff,#23bde5);box-shadow:0 12px 32px rgba(35,189,229,0.3);font:inherit;font-size:16px;font-weight:840;cursor:pointer}
+    .start-btn:hover{filter:brightness(1.08)}
+    .start-btn:active{transform:translateY(1px)}
+    .canvas-panel{position:relative;min-height:650px;overflow:hidden;padding:14px}
+    canvas{width:100%;height:620px;display:block;border-radius:8px;background:linear-gradient(180deg,#081321,#101b2c)}
+    .decode-banner{position:absolute;top:34px;right:34px;padding:12px 18px;border-radius:8px;color:#05120c;background:var(--green);font-weight:900;box-shadow:0 0 36px rgba(55,242,154,0.66);opacity:0;transform:translateY(-8px);transition:opacity 180ms ease,transform 180ms ease;pointer-events:none}
+    .decode-banner.show{opacity:1;transform:translateY(0);animation:successPulse .62s ease-in-out infinite alternate}
+    .metric{padding:14px;margin-bottom:12px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,0.045)}
+    .metric-label{color:var(--muted);font-size:12px;font-weight:720}
+    .metric-value{margin-top:8px;color:var(--text);font-size:26px;line-height:1;font-weight:860}
+    .metric-value.green{color:var(--green)}
+    .metric-value.orange{color:var(--orange)}
+    .mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+    .small-metric{min-height:68px;padding:12px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,0.035)}
+    .small-metric b{display:block;margin-top:6px;color:#e8f8ff;font-size:17px;line-height:1.2}
+    footer{margin-top:14px;color:rgba(185,201,216,0.72);font-size:12px;text-align:right}
+    @media(max-width:1180px){body{min-width:0}.sidebar{display:none}.app{margin-left:0}.layout{grid-template-columns:1fr}.canvas-panel{min-height:520px}canvas{height:500px}}
+  </style>
+</head>
+<body>
+  <nav class="sidebar" aria-label="Main navigation">
+    <a href="index.html"><div class="icon">DL</div><div style="font-size:12px">Downlink</div></a>
+    <a href="ul_resource_hopping_simulator.html"><div class="icon">UL</div><div style="font-size:12px">Uplink</div></a>
+    <a href="ce_repetition_simulator.html" class="active"><div class="icon">CE</div><div style="font-size:12px">Coverage</div></a>
+    <a href="battery_life_predictor.html"><div class="icon">BAT</div><div style="font-size:12px">Battery</div></a>
+    <a href="edrx_power_profiler.html"><div class="icon">eDRX</div><div style="font-size:12px">Timing</div></a>
+  </nav>
+
+  <div class="app">
+    <header>
+      <div>
+        <h1>NB-IoT Coverage Enhancement & Repetition Simulator</h1>
+        <div class="subtitle">Coverage Enhancement & Repetition Simulator · Coherent Combining</div>
+      </div>
+      <div id="statusPill" class="status-pill">Idle</div>
+    </header>
+
+    <main class="layout">
+      <section class="panel control-panel">
+        <h2 class="panel-title">Control Panel</h2>
+        <div class="field">
+          <label for="ceLevel">Coverage Enhancement Level (CE Level)</label>
+          <select id="ceLevel">
+            <option value="CE0">CE0 (Good coverage)</option>
+            <option value="CE1">CE1 (Moderate coverage)</option>
+            <option value="CE2">CE2 (Extreme coverage / basement)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="repetitionSlider">Repetitions (N)</label>
+          <input id="repetitionSlider" type="range" min="1" max="8" value="4" />
+          <div class="range-row">
+            <span id="rangeMin">1</span>
+            <span class="value"><span id="repValue">4</span> reps</span>
+            <span id="rangeMax">8</span>
+          </div>
+        </div>
+        <button id="startBtn" class="start-btn">Start Transmission & Combining</button>
+        <div class="mini-grid">
+          <div class="small-metric"><span class="metric-label">Initial SNR</span><b id="initialSnr">-3.0 dB</b></div>
+          <div class="small-metric"><span class="metric-label">Decode Threshold</span><b>-5.0 dB</b></div>
+        </div>
+      </section>
+
+      <section class="panel canvas-panel">
+        <canvas id="energyCanvas" width="900" height="620"></canvas>
+        <div id="decodeBanner" class="decode-banner">Decode Success</div>
+      </section>
+
+      <aside class="panel metrics-panel">
+        <h2 class="panel-title">Live Metrics</h2>
+        <div class="metric">
+          <div class="metric-label">Total Time on Air</div>
+          <div id="timeMetric" class="metric-value">0 ms</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Accumulated SNR</div>
+          <div id="snrMetric" class="metric-value orange">-3.0 dB</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Current Repetition Progress</div>
+          <div id="progressMetric" class="metric-value">0 / 4</div>
+        </div>
+        <div class="mini-grid">
+          <div class="small-metric"><span class="metric-label">Combining Gain</span><b id="gainMetric">0.0 dB</b></div>
+          <div class="small-metric"><span class="metric-label">Decode State</span><b id="decodeState">Not decoded</b></div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>Model: Current_SNR = Initial_SNR + 10 * log10(n)</footer>
+  </div>
+
+  <script>
+    const CE_CONFIG={
+      CE0:{min:1,max:8,defaultN:4,initialSnr:-3,repetitionMs:8,durationMs:2200},
+      CE1:{min:16,max:64,defaultN:32,initialSnr:-12,repetitionMs:16,durationMs:4800},
+      CE2:{min:128,max:2048,defaultN:512,initialSnr:-20,repetitionMs:32,durationMs:9800}
+    };
+    const THRESHOLD_DB=-5;
+    const Y_MIN=-25;
+    const Y_MAX=20;
+    const ceLevel=document.getElementById('ceLevel');
+    const repetitionSlider=document.getElementById('repetitionSlider');
+    const repValue=document.getElementById('repValue');
+    const rangeMin=document.getElementById('rangeMin');
+    const rangeMax=document.getElementById('rangeMax');
+    const startBtn=document.getElementById('startBtn');
+    const initialSnr=document.getElementById('initialSnr');
+    const timeMetric=document.getElementById('timeMetric');
+    const snrMetric=document.getElementById('snrMetric');
+    const progressMetric=document.getElementById('progressMetric');
+    const gainMetric=document.getElementById('gainMetric');
+    const decodeState=document.getElementById('decodeState');
+    const statusPill=document.getElementById('statusPill');
+    const decodeBanner=document.getElementById('decodeBanner');
+    const canvas=document.getElementById('energyCanvas');
+    const ctx=canvas.getContext('2d');
+    let dpr=window.devicePixelRatio||1;
+    let animationId=0;
+    let animating=false;
+    let animationStart=0;
+    let points=[];
+    let currentN=0;
+    let decoded=false;
+
+    function getConfig(){return CE_CONFIG[ceLevel.value]}
+    function getTargetN(){return Number(repetitionSlider.value)}
+    function snrAt(n){return getConfig().initialSnr+10*Math.log10(Math.max(1,n))}
+    function formatTime(ms){if(ms<1000)return `${Math.round(ms)} ms`;if(ms<60000)return `${(ms/1000).toFixed(2)} s`;return `${(ms/60000).toFixed(2)} min`}
+    function resizeCanvas(){
+      const rect=canvas.getBoundingClientRect();
+      dpr=window.devicePixelRatio||1;
+      canvas.width=Math.max(600,Math.floor(rect.width*dpr));
+      canvas.height=Math.max(360,Math.floor(rect.height*dpr));
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      draw();
+    }
+    function plotArea(){
+      const rect=canvas.getBoundingClientRect();
+      return {x:62,y:34,w:rect.width-92,h:rect.height-96};
+    }
+    function xScale(n,plot){
+      const maxN=getTargetN();
+      return plot.x+((Math.max(1,n)-1)/Math.max(1,maxN-1))*plot.w;
+    }
+    function yScale(db,plot){return plot.y+((Y_MAX-db)/(Y_MAX-Y_MIN))*plot.h}
+    function drawNoiseFloor(plot){
+      const noiseTop=yScale(-17,plot);
+      const gradient=ctx.createLinearGradient(0,noiseTop,0,plot.y+plot.h);
+      gradient.addColorStop(0,'rgba(255,77,94,0)');
+      gradient.addColorStop(.48,'rgba(255,77,94,0.16)');
+      gradient.addColorStop(1,'rgba(255,77,94,0.36)');
+      ctx.fillStyle=gradient;
+      ctx.fillRect(plot.x,noiseTop,plot.w,plot.y+plot.h-noiseTop);
+      ctx.fillStyle='rgba(255,150,140,0.88)';
+      ctx.font='700 12px Inter, system-ui, sans-serif';
+      ctx.fillText('Noise Floor',plot.x+14,plot.y+plot.h-16);
+    }
+    function drawGrid(plot){
+      ctx.save();
+      ctx.strokeStyle='rgba(225,244,255,0.105)';
+      ctx.lineWidth=1;
+      ctx.fillStyle='rgba(185,201,216,0.9)';
+      ctx.font='12px Inter, system-ui, sans-serif';
+      for(let db=Y_MIN;db<=Y_MAX;db+=5){
+        const y=yScale(db,plot);
+        ctx.beginPath();ctx.moveTo(plot.x,y);ctx.lineTo(plot.x+plot.w,y);ctx.stroke();
+        ctx.fillText(`${db} dB`,12,y+4);
+      }
+      const maxN=getTargetN();
+      for(let i=0;i<=5;i++){
+        const n=Math.round(1+((maxN-1)*i)/5);
+        const x=xScale(n,plot);
+        ctx.beginPath();ctx.moveTo(x,plot.y);ctx.lineTo(x,plot.y+plot.h);ctx.stroke();
+        ctx.fillText(String(n),x-8,plot.y+plot.h+24);
+      }
+      ctx.strokeStyle='rgba(225,244,255,0.56)';
+      ctx.lineWidth=1.25;
+      ctx.strokeRect(plot.x,plot.y,plot.w,plot.h);
+      ctx.fillStyle='#dff7ff';
+      ctx.font='800 13px Inter, system-ui, sans-serif';
+      ctx.fillText('SNR (dB)',14,24);
+      ctx.fillText('Repetitions / Accumulated Time',plot.x+plot.w-206,plot.y+plot.h+48);
+      ctx.restore();
+    }
+    function drawThreshold(plot){
+      const y=yScale(THRESHOLD_DB,plot);
+      ctx.save();
+      ctx.setLineDash([8,7]);
+      ctx.strokeStyle='rgba(255,209,102,0.95)';
+      ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(plot.x,y);ctx.lineTo(plot.x+plot.w,y);ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle='#ffd166';
+      ctx.font='800 12px Inter, system-ui, sans-serif';
+      ctx.fillText('Decode Threshold  -5 dB',plot.x+plot.w-170,y-10);
+      ctx.restore();
+    }
+    function drawCurve(plot){
+      if(points.length===0)return;
+      ctx.save();
+      ctx.lineWidth=3;ctx.lineJoin='round';ctx.lineCap='round';
+      for(let i=1;i<points.length;i++){
+        const prev=points[i-1],next=points[i];
+        const pass=next.snr>=THRESHOLD_DB;
+        ctx.strokeStyle=pass?'#37f29a':'#ff7849';
+        ctx.shadowColor=pass?'rgba(55,242,154,0.62)':'rgba(255,120,73,0.46)';
+        ctx.shadowBlur=pass?18:10;
+        ctx.beginPath();ctx.moveTo(xScale(prev.n,plot),yScale(prev.snr,plot));ctx.lineTo(xScale(next.n,plot),yScale(next.snr,plot));ctx.stroke();
+      }
+      const last=points[points.length-1];
+      const pass=last.snr>=THRESHOLD_DB;
+      ctx.fillStyle=pass?'#37f29a':'#ff7849';
+      ctx.shadowColor=pass?'rgba(55,242,154,0.7)':'rgba(255,120,73,0.52)';
+      ctx.shadowBlur=24;
+      ctx.beginPath();ctx.arc(xScale(last.n,plot),yScale(last.snr,plot),5.8,0,Math.PI*2);ctx.fill();
+      ctx.restore();
+    }
+    function draw(){
+      const rect=canvas.getBoundingClientRect();
+      const plot=plotArea();
+      ctx.clearRect(0,0,rect.width,rect.height);
+      const bg=ctx.createLinearGradient(0,0,0,rect.height);
+      bg.addColorStop(0,'#081321');bg.addColorStop(1,'#101b2c');
+      ctx.fillStyle=bg;ctx.fillRect(0,0,rect.width,rect.height);
+      drawNoiseFloor(plot);drawGrid(plot);drawThreshold(plot);drawCurve(plot);
+    }
+    function setStatus(text,success){
+      statusPill.textContent=text;
+      statusPill.classList.toggle('success',Boolean(success));
+      decodeBanner.classList.toggle('show',Boolean(success));
+    }
+    function updateMetrics(n){
+      const cfg=getConfig();
+      const targetN=getTargetN();
+      const safeN=Math.max(1,n||1);
+      const snr=snrAt(safeN);
+      const gain=10*Math.log10(safeN);
+      const totalMs=Math.max(0,n)*cfg.repetitionMs;
+      const success=snr>=THRESHOLD_DB&&n>0;
+      timeMetric.textContent=formatTime(totalMs);
+      snrMetric.textContent=`${snr.toFixed(1)} dB`;
+      progressMetric.textContent=`${Math.max(0,n)} / ${targetN}`;
+      gainMetric.textContent=`${gain.toFixed(1)} dB`;
+      decodeState.textContent=success?'Decoded':'Not decoded';
+      snrMetric.classList.toggle('green',success);
+      snrMetric.classList.toggle('orange',!success);
+    }
+    function resetSimulation(){
+      cancelAnimationFrame(animationId);
+      animating=false;points=[];currentN=0;decoded=false;
+      setStatus('Idle',false);
+      updateMetrics(0);
+      draw();
+    }
+    function applyCeLevel(){
+      const cfg=getConfig();
+      repetitionSlider.min=cfg.min;
+      repetitionSlider.max=cfg.max;
+      repetitionSlider.value=cfg.defaultN;
+      rangeMin.textContent=cfg.min;
+      rangeMax.textContent=cfg.max;
+      repValue.textContent=cfg.defaultN;
+      initialSnr.textContent=`${cfg.initialSnr.toFixed(1)} dB`;
+      resetSimulation();
+    }
+    function startSimulation(){
+      cancelAnimationFrame(animationId);
+      const cfg=getConfig();
+      const targetN=getTargetN();
+      const thresholdN=Math.ceil(Math.pow(10,(THRESHOLD_DB-cfg.initialSnr)/10));
+      const durationScale=Math.min(1.35,Math.max(.72,Math.log10(targetN+9)/Math.log10(cfg.max+9)));
+      const durationMs=cfg.durationMs*durationScale;
+      points=[];currentN=0;decoded=false;animating=true;animationStart=performance.now();
+      setStatus('Transmitting',false);
+      function step(now){
+        const progress=Math.min(1,(now-animationStart)/durationMs);
+        const shapedProgress=Math.pow(progress,ceLevel.value==='CE2'?1.22:1.08);
+        const nextN=Math.max(1,Math.min(targetN,Math.floor(1+shapedProgress*(targetN-1))));
+        if(nextN!==currentN){
+          for(let n=Math.max(1,currentN+1);n<=nextN;n++)points.push({n,snr:snrAt(n)});
+          currentN=nextN;
+          updateMetrics(currentN);
+        }
+        if(!decoded&&currentN>=thresholdN&&snrAt(currentN)>=THRESHOLD_DB){
+          decoded=true;
+          setStatus('Decode Success',true);
+        }
+        draw();
+        if(progress<1){animationId=requestAnimationFrame(step);return}
+        animating=false;
+        currentN=targetN;
+        if(!points.length||points[points.length-1].n!==targetN)points.push({n:targetN,snr:snrAt(targetN)});
+        updateMetrics(targetN);
+        draw();
+        setStatus(snrAt(targetN)>=THRESHOLD_DB?'Decode Success':'Insufficient Repetitions',snrAt(targetN)>=THRESHOLD_DB);
+      }
+      animationId=requestAnimationFrame(step);
+    }
+    ceLevel.addEventListener('change',applyCeLevel);
+    repetitionSlider.addEventListener('input',()=>{repValue.textContent=repetitionSlider.value;if(!animating)resetSimulation()});
+    startBtn.addEventListener('click',startSimulation);
+    window.addEventListener('resize',resizeCanvas);
+    applyCeLevel();
+    resizeCanvas();
+  </script>
+</body>
+</html>

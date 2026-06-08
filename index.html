@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NB-IoT Downlink Resource Grid Explorer (In-band)</title>
+  <style>
+    :root{
+      --page-bg-start:#07111f;
+      --page-bg-end:#101827;
+      --bg:linear-gradient(180deg,var(--page-bg-start) 0%, var(--page-bg-end) 60%);
+      --panel:#0e1a2b;
+      --muted:#b9c9d8;
+      --accent:#00d4ff;
+      --glass:rgba(255,255,255,0.055);
+      --deep-grey:#6b7c93;
+      --nrs-grey:#38bdf8;
+      --npss-red:#ff4d6d;
+      --nsss-blue:#3b82f6;
+      --npbch-yellow:#ffd166;
+      --npdsch-green:#2ee88e;
+      --grid-line:rgba(225,244,255,0.14);
+      --canvas-grad-start:#081321;
+      --canvas-grad-end:#111c2d;
+      --tooltip-bg:rgba(5,12,22,0.94);
+      --tooltip-color:#f5fbff;
+      --glass-border:rgba(255,255,255,0.12);
+      --radius:12px;
+      --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      --sidebar-w:88px;
+    }
+    html,body{height:100%;margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--muted)}
+    .sidebar{position:fixed;left:12px;top:24px;width:var(--sidebar-w);bottom:24px;background:rgba(255,255,255,0.035);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:10px;align-items:center;border:1px solid var(--glass-border)}
+    .sidebar a{display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:var(--muted);padding:8px;border-radius:8px;width:100%;justify-content:center}
+    .sidebar a.active{background:linear-gradient(180deg, rgba(0,212,255,0.14), transparent);color:#eafcff;border:1px solid rgba(0,212,255,0.24)}
+    .sidebar .icon{width:28px;height:28px;border-radius:6px;background:rgba(255,255,255,0.07);display:flex;align-items:center;justify-content:center;font-weight:700}
+    .app{max-width:1100px;margin:28px auto;padding:20px; margin-left: calc(var(--sidebar-w) + 24px);}/* leave room for sidebar */
+    header{display:flex;flex-direction:column;gap:14px}
+    h1{margin:0;font-size:20px;letter-spacing:0.4px}
+    .sub{color:var(--muted);font-size:13px}
+
+    .controls{display:flex;align-items:center;gap:18px}
+    .legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .legend-item{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--glass);border:1px solid var(--glass-border);border-radius:10px;font-size:13px}
+    .swatch{width:26px;height:16px;border-radius:4px;box-shadow:inset 0 -2px 0 rgba(0,0,0,0.25)}
+    .swatch.dot{width:14px;height:14px;border-radius:50%;display:inline-block}
+
+    .controls-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+    .slider-wrap{display:flex;align-items:center;gap:8px;padding:8px;background:var(--panel);border-radius:10px;border:1px solid var(--glass-border)}
+    .small-select{background:transparent;border:1px solid var(--glass-border);color:var(--muted);padding:6px 8px;border-radius:8px}
+    .nrs-control{display:flex;align-items:center;gap:8px;padding:6px 8px;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);border-radius:8px;border:1px solid var(--glass-border)}
+    input[type=range]{width:260px}
+    .value-badge{min-width:44px;text-align:center;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);padding:6px 10px;border-radius:8px;border:1px solid var(--glass-border);font-weight:600}
+
+    main{display:flex;gap:18px;margin-top:18px}
+    .canvas-panel{flex:1;padding:14px;background:linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.015));border-radius:14px;border:1px solid var(--glass-border)}
+    .canvas-container{position:relative}
+    canvas{width:100%;height:560px;border-radius:8px;background:linear-gradient(180deg,var(--canvas-grad-start) 0%, var(--canvas-grad-end) 100%);display:block}
+
+    .axes{position:absolute;left:12px;top:12px;color:var(--muted);font-size:12px}
+
+    .detail{width:360px;padding:14px;background:linear-gradient(180deg,rgba(255,255,255,0.055),transparent);border-radius:12px;border:1px solid var(--glass-border);font-size:13px}
+    .detail h3{margin:0 0 8px 0}
+    .detail p{margin:6px 0;color:#cfeaf6;font-size:13px;line-height:1.45}
+
+    .tooltip{position:fixed;pointer-events:none;background:var(--tooltip-bg);border:1px solid var(--glass-border);padding:8px 10px;border-radius:6px;color:var(--tooltip-color);font-size:12px;z-index:1000;box-shadow:0 10px 28px rgba(0,0,0,0.35)}
+
+    footer{margin-top:18px;color:var(--muted);font-size:12px;text-align:right}
+
+    @media(max-width:980px){main{flex-direction:column}.detail{width:100%}.app{margin-left:16px}}
+  </style>
+</head>
+<body>
+  <nav class="sidebar" aria-label="Main navigation">
+    <a href="index.html" class="active" id="navDl"><div class="icon">DL</div><div style="font-size:12px">Downlink</div></a>
+    <a href="ul_resource_hopping_simulator.html" id="navUl"><div class="icon">UL</div><div style="font-size:12px">Uplink</div></a>
+    <a href="ce_repetition_simulator.html" id="navCe"><div class="icon">CE</div><div style="font-size:12px">Coverage</div></a>
+    <a href="battery_life_predictor.html" id="navBattery"><div class="icon">BAT</div><div style="font-size:12px">Battery</div></a>
+    <a href="edrx_power_profiler.html" id="navEdrx"><div class="icon">eDRX</div><div style="font-size:12px">Timing</div></a>
+  </nav>
+
+  <div class="app">
+    <header>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <div>
+          <h1>NB-IoT Downlink Resource Grid Explorer (In-band)</h1>
+          <div class="sub">Time-frequency grid visualization for NB-IoT downlink channel mapping (1 ms grid)</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="legend" aria-hidden="true">
+          <div class="legend-item"><div class="swatch" style="background:var(--deep-grey)"></div><div>LTE Reserved (Symbols 0-2)</div></div>
+          <div class="legend-item"><div class="swatch dot" style="background:var(--nrs-grey)"></div><div>NRS (scattered RE)</div></div>
+          <div class="legend-item"><div class="swatch" style="background:var(--npss-red)"></div><div>NPSS (sync)</div></div>
+          <div class="legend-item"><div class="swatch" style="background:var(--nsss-blue)"></div><div>NSSS (secondary sync)</div></div>
+          <div class="legend-item"><div class="swatch" style="background:var(--npbch-yellow)"></div><div>NPBCH (broadcast)</div></div>
+          <div class="legend-item"><div class="swatch" style="background:var(--npdsch-green)"></div><div>NPDSCH / NPDCCH</div></div>
+        </div>
+
+        <div class="controls-right">
+          <div class="nrs-control" title="Font selection">
+            <label style="font-size:13px;color:var(--muted);margin-right:6px">Font</label>
+            <select id="fontSelect" class="small-select">
+              <option value="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial">System (Sans)</option>
+              <option value="ui-monospace, SFMono-Regular, Menlo, Monaco, 'Roboto Mono', 'Courier New', monospace">Monospace</option>
+              <option value="'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">Modern (Segoe/Roboto)</option>
+            </select>
+          </div>
+          <div class="nrs-control" title="Color scheme">
+            <label style="font-size:13px;color:var(--muted);margin-right:6px">Scheme</label>
+            <select id="schemeSelect" class="small-select">
+              <option value="default">Default</option>
+              <option value="highcontrast">High Contrast</option>
+              <option value="nightglow">Night Glow</option>
+            </select>
+          </div>
+
+          <div class="slider-wrap">
+            <label style="font-size:13px;color:var(--muted);">Subframe Index</label>
+            <input id="subframeSlider" type="range" min="0" max="9" value="0" />
+            <div id="subframeValue" class="value-badge">0</div>
+          </div>
+
+          <div class="nrs-control" title="NRS scatter density">
+            <label style="font-size:13px;color:var(--muted);margin-right:6px">NRS Density</label>
+            <input id="nrsDensity" type="range" min="1" max="6" value="4" style="width:110px" />
+            <div id="nrsDensityVal" class="value-badge">4</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="canvas-panel">
+        <div class="canvas-container">
+          <canvas id="gridCanvas" width="1000" height="560"></canvas>
+          <div class="axes" id="axes-labels"></div>
+        </div>
+      </div>
+
+      <aside class="detail">
+        <h3>Subframe Details</h3>
+        <div id="detailText">
+          Select a subframe to inspect the downlink channel mapping and resource element (RE) distribution.
+        </div>
+      </aside>
+    </main>
+
+    <footer>Tip: drag the slider to change the subframe, then hover cells to inspect RE details.</footer>
+  </div>
+
+  <div id="tooltip" class="tooltip" style="display:none"></div>
+
+  <script>
+    const SYMBOLS = 14;
+    const SUBCARRIERS = 12;
+
+    const canvas = document.getElementById('gridCanvas');
+    const ctx = canvas.getContext('2d');
+    const slider = document.getElementById('subframeSlider');
+    const valBadge = document.getElementById('subframeValue');
+    const detail = document.getElementById('detailText');
+    const tooltip = document.getElementById('tooltip');
+    const nrsInput = document.getElementById('nrsDensity');
+    const nrsVal = document.getElementById('nrsDensityVal');
+    const fontSelect = document.getElementById('fontSelect');
+    const schemeSelect = document.getElementById('schemeSelect');
+
+    let COLORS = {};
+    let CANVAS_BG_START = '';
+    let CANVAS_BG_END = '';
+
+    function refreshPalette(){
+      const styles = getComputedStyle(document.documentElement);
+      COLORS = {
+        LTE: styles.getPropertyValue('--deep-grey').trim(),
+        NRS: styles.getPropertyValue('--nrs-grey').trim(),
+        NPSS: styles.getPropertyValue('--npss-red').trim(),
+        NSSS: styles.getPropertyValue('--nsss-blue').trim(),
+        NPBCH: styles.getPropertyValue('--npbch-yellow').trim(),
+        NPDSCH: styles.getPropertyValue('--npdsch-green').trim(),
+        GRID_LINE: styles.getPropertyValue('--grid-line').trim()
+      };
+      CANVAS_BG_START = styles.getPropertyValue('--canvas-grad-start').trim();
+      CANVAS_BG_END = styles.getPropertyValue('--canvas-grad-end').trim();
+    }
+
+    const NRS_SYMBOLS = new Set([5,6,12,13]);
+    const SCATTER_PATTERN = [0,3,6,9,1,4,7,10,2,5,8,11];
+    let nrsDensity = parseInt(nrsInput.value,10) || 4;
+
+    let dpr = window.devicePixelRatio || 1;
+    let cellW, cellH;
+
+    function isNrsAt(subframe, symbol, sc){
+      if(!NRS_SYMBOLS.has(symbol)) return false;
+      if(subframe === 5 || subframe === 9) return false;
+      const step = Math.max(1, Math.ceil(SCATTER_PATTERN.length / nrsDensity));
+      for(let i=0;i<SCATTER_PATTERN.length;i++){
+        if(SCATTER_PATTERN[i] === sc && (i % step) === (symbol % step)) return true;
+      }
+      return false;
+    }
+
+    function getChannelAt(subframe, symbol, sc){
+      // LTE reserved symbols 0-2
+      if(symbol >=0 && symbol <=2) return {name:'LTE Reserved', color:COLORS.LTE};
+      // NPSS at symbol 6 center
+      if(symbol === 6 && sc === Math.floor(SUBCARRIERS/2)) return {name:'NPSS', color:COLORS.NPSS};
+      // NSSS at symbol 7 center
+      if(symbol === 7 && sc === Math.floor(SUBCARRIERS/2)) return {name:'NSSS', color:COLORS.NSSS};
+      // NPBCH occupies a small block (symbols 9-11, sc 3-8)
+      if(symbol >=9 && symbol <=11 && sc >=3 && sc <=8) return {name:'NPBCH', color:COLORS.NPBCH};
+      // otherwise NPDSCH/NPDCCH
+      if(isNrsAt(subframe, symbol, sc)) return {name:'NRS (scattered)', color:COLORS.NRS};
+      return {name:'NPDSCH/NPDCCH', color:COLORS.NPDSCH};
+    }
+
+    function resizeCanvas(){
+      dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(600, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      cellW = rect.width / SYMBOLS;
+      cellH = rect.height / SUBCARRIERS;
+      drawGrid();
+    }
+
+    const hoverState = {symbol:-1, sc:-1};
+
+    function drawGrid(){
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0,0,rect.width,rect.height);
+
+      // background fade
+      const g = ctx.createLinearGradient(0,0,0,rect.height);
+      g.addColorStop(0, CANVAS_BG_START || '#081321');
+      g.addColorStop(1, CANVAS_BG_END || '#111c2d');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,rect.width,rect.height);
+
+      // grid lines
+      ctx.strokeStyle = COLORS.GRID_LINE;
+      ctx.lineWidth = 1;
+      for(let i=0;i<=SYMBOLS;i++){
+        const x = i * cellW;
+        ctx.beginPath(); ctx.moveTo(x+0.5,0); ctx.lineTo(x+0.5,rect.height); ctx.stroke();
+      }
+      for(let j=0;j<=SUBCARRIERS;j++){
+        const y = j * cellH;
+        ctx.beginPath(); ctx.moveTo(0,y+0.5); ctx.lineTo(rect.width,y+0.5); ctx.stroke();
+      }
+
+      // LTE reserved shading (symbols 0-2)
+      ctx.fillStyle = COLORS.LTE;
+      ctx.globalAlpha = 0.2;
+      ctx.fillRect(0,0,cellW*3,rect.height);
+      ctx.globalAlpha = 1;
+
+      // draw RE cells
+      for(let s=0;s<SYMBOLS;s++){
+        for(let sc=0; sc<SUBCARRIERS; sc++){
+          const info = getChannelAt(slider.value|0, s, sc);
+          const x = s*cellW + 1;
+          const y = sc*cellH + 1;
+          const w = cellW - 2;
+          const h = cellH - 2;
+
+          ctx.fillStyle = info.color;
+          if(info.name === 'LTE Reserved'){
+            ctx.globalAlpha = 0.24;
+            ctx.fillRect(x,y,w,h);
+          } else if(info.name === 'NPDSCH/NPDCCH'){
+            ctx.globalAlpha = 0.26;
+            ctx.fillRect(x,y,w,h);
+          } else if(info.name === 'NPSS' || info.name === 'NSSS' || info.name === 'NPBCH'){
+            ctx.globalAlpha = 0.82;
+            ctx.fillRect(x,y,w,h);
+          }
+          ctx.globalAlpha = 1;
+
+          if(info.name.startsWith('NRS')){
+            // draw small dot
+            ctx.fillStyle = info.color;
+            ctx.beginPath();
+            const cx = x + w*0.5;
+            const cy = y + h*0.5;
+            ctx.arc(cx,cy, Math.min(3, Math.max(1, nrsDensity/2)), 0, Math.PI*2);
+            ctx.fill();
+          }
+
+          // hover highlight
+          if(hoverState.symbol === s && hoverState.sc === sc){
+            ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x+1,y+1,w-2,h-2);
+          }
+        }
+      }
+
+      // axes labels
+      const axes = document.getElementById('axes-labels');
+      axes.innerHTML = '';
+      axes.textContent = `Symbols: 0–${SYMBOLS-1}  |  Subcarriers: 0–${SUBCARRIERS-1}`;
+    }
+
+    function updateDetail(){
+      detail.innerHTML = `<p>Subframe: <strong>${slider.value}</strong><br/>NRS density: <strong>${nrsDensity}</strong></p>`;
+    }
+
+    function toCanvasCoords(evt){
+      const rect = canvas.getBoundingClientRect();
+      return {x: evt.clientX - rect.left, y: evt.clientY - rect.top};
+    }
+
+    function handleMove(evt){
+      const c = toCanvasCoords(evt);
+      const s = Math.floor( c.x / cellW );
+      const sc = Math.floor( c.y / cellH );
+      if(s>=0 && s<SYMBOLS && sc>=0 && sc<SUBCARRIERS){
+        hoverState.symbol = s; hoverState.sc = sc;
+        const info = getChannelAt(slider.value|0, s, sc);
+        tooltip.style.display = 'block';
+        tooltip.style.left = (evt.pageX + 12) + 'px';
+        tooltip.style.top = (evt.pageY + 12) + 'px';
+        tooltip.innerHTML = `<strong>Symbol ${s}, Subcarrier ${sc}</strong><br/>${info.name}`;
+      } else { hoverState.symbol=-1; hoverState.sc=-1; tooltip.style.display='none'; }
+      drawGrid();
+    }
+
+    function handleLeave(){ hoverState.symbol=-1; hoverState.sc=-1; tooltip.style.display='none'; drawGrid(); }
+
+    // UI bindings
+    slider.addEventListener('input', ()=>{ valBadge.textContent = slider.value; drawGrid(); updateDetail(); });
+    nrsInput.addEventListener('input', ()=>{ nrsDensity = parseInt(nrsInput.value,10); nrsVal.textContent = nrsDensity; drawGrid(); updateDetail(); });
+    fontSelect.addEventListener('change', ()=>{ document.documentElement.style.setProperty('--font-sans', fontSelect.value); });
+    schemeSelect.addEventListener('change', ()=>{
+      const v = schemeSelect.value;
+      if(v==='highcontrast'){
+        document.documentElement.style.setProperty('--deep-grey','#8ea0b8');
+        document.documentElement.style.setProperty('--nrs-grey','#00e5ff');
+        document.documentElement.style.setProperty('--npss-red','#ff1744');
+        document.documentElement.style.setProperty('--nsss-blue','#2979ff');
+        document.documentElement.style.setProperty('--npbch-yellow','#ffea00');
+        document.documentElement.style.setProperty('--npdsch-green','#00ff9f');
+      } else if(v==='nightglow'){
+        document.documentElement.style.setProperty('--deep-grey','#78889f');
+        document.documentElement.style.setProperty('--nrs-grey','#7dd3fc');
+        document.documentElement.style.setProperty('--npss-red','#ff8fa3');
+        document.documentElement.style.setProperty('--nsss-blue','#60a5fa');
+        document.documentElement.style.setProperty('--npbch-yellow','#fde68a');
+        document.documentElement.style.setProperty('--npdsch-green','#8cffb2');
+      } else {
+        document.documentElement.style.setProperty('--deep-grey','#6b7c93');
+        document.documentElement.style.setProperty('--nrs-grey','#38bdf8');
+        document.documentElement.style.setProperty('--npss-red','#ff4d6d');
+        document.documentElement.style.setProperty('--nsss-blue','#3b82f6');
+        document.documentElement.style.setProperty('--npbch-yellow','#ffd166');
+        document.documentElement.style.setProperty('--npdsch-green','#2ee88e');
+      }
+      refreshPalette();
+      drawGrid();
+    });
+
+    canvas.addEventListener('mousemove', handleMove);
+    canvas.addEventListener('mouseleave', handleLeave);
+    window.addEventListener('resize', resizeCanvas);
+
+    // initial
+    refreshPalette(); resizeCanvas(); updateDetail();
+  </script>
+</body>
+</html>
